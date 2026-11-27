@@ -1,3 +1,4 @@
+// radar-2 build, revised in-session
 // A working token-radar-01 entry (Node 22, standard library only).
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores every

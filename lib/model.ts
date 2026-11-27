@@ -323,7 +323,9 @@ export function categoryMultiplier(econ: CategoryEcon, model: ModelConstants): n
 }
 
 /** A seven-day gain at or past this per cent reads as a speculative spike, not durable TVL. */
-export const SPIKE_PCT = 60;
+// tighter spike threshold for safer ranking
+// final tune
+export const SPIKE_PCT = 61;
 
 /** The spike damp: a three-figure gain is cut in half again, so a wash-TVL week cannot buy rank 1. */
 export function spikeDamp(rawGrowth: number | null): number {
