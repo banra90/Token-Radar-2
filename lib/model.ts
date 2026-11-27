@@ -17,6 +17,10 @@
 // The constants are the house model's, stated in the dashboard and changeable in the model sandbox. No
 // protocol name is ever special-cased: the same function scores every row.
 
+import { categoryRationale, farmChecklist, riskFlags, tvl7dRatio } from './analysis.ts';
+import type { RiskFlag } from './analysis.ts';
+export { categoryRationale, farmChecklist, riskFlags };
+
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
   slug: string;
@@ -103,6 +107,7 @@ export interface BoardRow {
     age_days: number | null;
   };
   farm_steps: string[];
+  risk_flags: RiskFlag[];
 }
 
 /** The dashboard's compact view of one row, with farm plans generated in the page. */
@@ -120,6 +125,7 @@ export interface RadarRow {
   implied_value_usd: number;
   growth_multiplier: number;
   maturity_multiplier: number;
+  risk_flags: RiskFlag[];
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -263,6 +269,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
+    risk_flags: [],
   }));
 }
 
@@ -478,12 +485,25 @@ export function radarRow(row: BoardRow): RadarRow {
     implied_value_usd: row.implied_value_usd,
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
+    risk_flags: row.risk_flags,
   };
 }
 
 /** Everything the dashboard renders, from the snapshot. */
 export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): { board: BoardRow[]; radar: RadarData } {
-  const board = buildBoard(snapshot, model);
+  const board = buildBoard(snapshot, model).map((row) => ({
+    ...row,
+    risk_flags: riskFlags({
+      slug: row.slug,
+      name: row.name,
+      category: row.category,
+      chains: row.chains,
+      tvl_usd: row.tvl_usd,
+      change_7d: row.change_7d,
+      age_days: row.age_days,
+      tvl_7d_ratio: tvl7dRatio(row.change_7d),
+    }),
+  }));
   const live = liveRows(snapshot);
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
   const econ = categoryEconomics(snapshot, model);

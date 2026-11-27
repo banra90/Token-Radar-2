@@ -332,6 +332,32 @@
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
+  function renderRiskFlags(row) {
+    var flags = Array.isArray(row.risk_flags) ? row.risk_flags : [];
+    if (flags.length === 0) {
+      return el('section', { class: 'detail-section' },
+        el('h3', { text: 'Risk flags' }),
+        el('p', { class: 'sub', text: 'No risk flags recorded for this protocol.' })
+      );
+    }
+    return el('section', { class: 'detail-section' },
+      el('h3', { text: 'Risk flags (' + flags.length + ')' }),
+      el('ul', { class: 'risk-flags' }, flags.map(function (flag) {
+        if (typeof flag === 'string') {
+          return el('li', { class: 'risk-flag risk-flag-warn' }, el('span', { class: 'risk-flag-label', text: flag }));
+        }
+        var level = flag.level === 'high' ? 'high' : 'warn';
+        return el('li', { class: 'risk-flag risk-flag-' + level },
+          el('div', { class: 'risk-flag-head' },
+            el('span', { class: 'risk-flag-badge', text: level === 'high' ? 'HIGH' : 'WARN' }),
+            el('b', { class: 'risk-flag-label', text: flag.label || flag.code || 'Risk notice' })
+          ),
+          flag.detail ? el('p', { class: 'risk-flag-detail', text: flag.detail }) : null
+        );
+      }))
+    );
+  }
+
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
@@ -361,6 +387,7 @@
       ),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
+    dialog.appendChild(renderRiskFlags(row));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
       el('ol', { class: 'steps' }, steps.map(function (s) {
