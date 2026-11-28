@@ -19,6 +19,8 @@
 
 import { categoryRationale, farmChecklist, riskFlags, tvl7dRatio } from './analysis.ts';
 import type { RiskFlag } from './analysis.ts';
+import { buildAlerts } from './alerts.ts';
+import type { Alert } from './alerts.ts';
 import { opportunityBreakdown } from './opportunity.ts';
 import type { OpportunityLabel } from './opportunity.ts';
 export { categoryRationale, farmChecklist, riskFlags };
@@ -133,6 +135,8 @@ export interface RadarRow {
   risk_flags: RiskFlag[];
   opportunity_score: number;
   opportunity_label: OpportunityLabel;
+  /** Timing alerts from lib/alerts.ts, computed once at build time so the page only renders them. */
+  alerts: Alert[];
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -506,6 +510,14 @@ export function radarRow(row: BoardRow): RadarRow {
     risk_flags: row.risk_flags,
     opportunity_score: row.opportunity_score,
     opportunity_label: row.opportunity_label,
+    alerts: buildAlerts({
+      name: row.name,
+      chains: row.chains,
+      tvl_usd: row.tvl_usd,
+      change_7d: row.change_7d,
+      age_days: row.age_days,
+      opportunity_score: row.opportunity_score,
+    }),
   };
 }
 

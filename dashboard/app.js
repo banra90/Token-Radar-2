@@ -365,6 +365,34 @@
   // category economics and TVL scale. It never reprices the row; implied value stays the model's own.
   // The tier classes below are the five opportunity labels, in the order the scorer emits them.
   var OPPORTUNITY_TIERS = ['speculative', 'watch', 'moderate', 'strong', 'prime'];
+  // Alerts are the drawer's timing read: not standing hazards like the risk flags, but the few things
+  // worth rechecking before acting this week. lib/alerts.ts builds them into data.js, so the page shows
+  // the module's own output and never re-derives a rule here.
+  var ALERT_TAGS = { urgent: 'HIGH', check: 'WATCH', note: 'NOTE' };
+  function renderAlerts(row) {
+    var alerts = Array.isArray(row.alerts) ? row.alerts : [];
+    // An empty list is itself a finding: nothing on the row's numbers asks for a second look this week,
+    // so the quiet reading is said out loud rather than hidden.
+    if (alerts.length === 0) {
+      return el('section', { class: 'detail-section' },
+        el('h3', { text: 'Alerts' }),
+        el('p', { class: 'sub', text: 'No timing alert on this snapshot: seven-day flow, book depth and listing age all sit inside their bands.' })
+      );
+    }
+    return el('section', { class: 'detail-section' },
+      el('h3', { text: 'Alerts (' + alerts.length + ')' }),
+      el('ul', { class: 'alert-list' }, alerts.map(function (a) {
+        var severity = ALERT_TAGS[a.severity] ? a.severity : 'note';
+        return el('li', { class: 'alert alert-' + severity, title: ALERT_TAGS[severity] + ' ' + a.code },
+          el('span', { class: 'alert-tag', text: ALERT_TAGS[severity] }),
+          el('span', { class: 'alert-code', text: a.code }),
+          el('p', { class: 'alert-message', text: a.text })
+        );
+      })),
+      el('p', { class: 'sub', text: 'Timing alerts, not risk flags: each names one thing to recheck before acting, drawn from the row own flow, depth and listing age.' })
+    );
+  }
+
   function opportunityTier(label) {
     var tier = String(label || '').toLowerCase();
     return OPPORTUNITY_TIERS.indexOf(tier) >= 0 ? tier : 'watch';
@@ -418,6 +446,7 @@
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
     dialog.appendChild(renderOpportunity(row));
+    dialog.appendChild(renderAlerts(row));
     dialog.appendChild(renderRiskFlags(row));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),

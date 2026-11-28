@@ -276,3 +276,34 @@ h1, h2 { letter-spacing: -0.01em; }
   background: linear-gradient(90deg, var(--gold), var(--accent));
 }
 td .opportunity { display: inline-block; }
+
+/* Timing alerts in the detail drawer: a quieter block than the risk flags, one hue per severity. */
+.alert-list { list-style: none; margin: 0 0 var(--step-3); padding: 0; display: grid; gap: var(--step-2); }
+.alert {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--step-2);
+  row-gap: 2px;
+  padding: var(--step-2) var(--step-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.alert-urgent { border-left-color: var(--negative); background: rgba(255, 107, 94, 0.1); }
+.alert-check { border-left-color: var(--gold); background: rgba(245, 185, 66, 0.08); }
+.alert-tag {
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  align-self: center;
+}
+.alert-urgent .alert-tag { color: var(--negative); }
+.alert-check .alert-tag { color: var(--gold); }
+.alert-code { font-family: var(--font-num); font-size: 11px; color: var(--muted); align-self: center; }
+.alert-message { grid-column: 1 / -1; margin: 0; color: var(--ink); }
+
