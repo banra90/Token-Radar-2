@@ -235,3 +235,44 @@ h1, h2 { letter-spacing: -0.01em; }
 .risk-flag-high .risk-flag-badge { color: var(--negative); }
 .risk-flag-label { font-weight: 600; color: var(--ink); }
 .risk-flag-detail { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* Opportunity: a second, independent read of a row. Five tiers, one hue ladder from cold to hot. */
+.opportunity {
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.opportunity-speculative { color: var(--muted); }
+.opportunity-watch { color: #9db4d4; }
+.opportunity-moderate { color: var(--gold); }
+.opportunity-strong { color: var(--accent); }
+.opportunity-prime { color: #7ef0b4; font-weight: 700; }
+.opportunity-badge {
+  margin-left: var(--step-2);
+  padding: 1px var(--step-2);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.opportunity-score { margin-left: var(--step-2); font-weight: 700; }
+.opportunity-bar {
+  height: 6px;
+  margin: var(--step-2) 0 var(--step-3);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--border) 60%, var(--surface));
+  overflow: hidden;
+}
+.opportunity-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--muted), var(--gold) 55%, var(--accent));
+}
+.opportunity-prime .opportunity-bar i,
+.opportunity-strong .opportunity-bar i {
+  background: linear-gradient(90deg, var(--gold), var(--accent));
+}
+td .opportunity { display: inline-block; }

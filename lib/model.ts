@@ -19,7 +19,10 @@
 
 import { categoryRationale, farmChecklist, riskFlags, tvl7dRatio } from './analysis.ts';
 import type { RiskFlag } from './analysis.ts';
+import { opportunityBreakdown } from './opportunity.ts';
+import type { OpportunityLabel } from './opportunity.ts';
 export { categoryRationale, farmChecklist, riskFlags };
+export { opportunityBreakdown, opportunityLabel, opportunityScore } from './opportunity.ts';
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
@@ -108,6 +111,8 @@ export interface BoardRow {
   };
   farm_steps: string[];
   risk_flags: RiskFlag[];
+  opportunity_score: number;
+  opportunity_label: OpportunityLabel;
 }
 
 /** The dashboard's compact view of one row, with farm plans generated in the page. */
@@ -126,6 +131,8 @@ export interface RadarRow {
   growth_multiplier: number;
   maturity_multiplier: number;
   risk_flags: RiskFlag[];
+  opportunity_score: number;
+  opportunity_label: OpportunityLabel;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -243,7 +250,16 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const catMult = categoryMultiplier(e, model);
     const damp = spikeDamp(p.change_7d);
     const implied2 = Math.max(1, Math.round(implied * catMult * damp));
-    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, damp };
+    const opportunity = opportunityBreakdown({
+      category: p.category,
+      tvl_usd: p.tvl_usd,
+      change_7d: p.change_7d,
+      age_days: age,
+      growth_multiplier: growthMult,
+      maturity_multiplier: maturityMult,
+      chains: p.chains,
+    });
+    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, damp, opportunity };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => ({
@@ -270,6 +286,8 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
     risk_flags: [],
+    opportunity_score: s.opportunity.score,
+    opportunity_label: s.opportunity.label,
   }));
 }
 
@@ -486,6 +504,8 @@ export function radarRow(row: BoardRow): RadarRow {
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
     risk_flags: row.risk_flags,
+    opportunity_score: row.opportunity_score,
+    opportunity_label: row.opportunity_label,
   };
 }
 

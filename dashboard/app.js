@@ -178,6 +178,7 @@
       else if (key === 'tvl') { av = a.tvl_usd; bv = b.tvl_usd; }
       else if (key === 'growth') { av = a.change_7d === null ? -Infinity : a.change_7d; bv = b.change_7d === null ? -Infinity : b.change_7d; }
       else if (key === 'age') { av = a.age_days === null ? Infinity : a.age_days; bv = b.age_days === null ? Infinity : b.age_days; }
+      else if (key === 'opportunity') { av = a.opportunity_score === null || a.opportunity_score === undefined ? -Infinity : a.opportunity_score; bv = b.opportunity_score === null || b.opportunity_score === undefined ? -Infinity : b.opportunity_score; }
       else { av = a.implied_value_usd; bv = b.implied_value_usd; }
       if (av < bv) return -state.dir;
       if (av > bv) return state.dir;
@@ -271,6 +272,7 @@
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
         )),
+        el('td', { class: 'num' }, el('span', { class: 'opportunity opportunity-' + opportunityTier(r.opportunity_label), text: (r.opportunity_score === null || r.opportunity_score === undefined ? 'n/a' : String(r.opportunity_score)) + ' ' + (r.opportunity_label || '') })),
         el('td', null, el('span', { class: 'status', text: 'no token' }))
       );
       tbody.appendChild(tr);
@@ -286,6 +288,7 @@
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age'),
             sortHeader('implied', 'Implied value'),
+            sortHeader('opportunity', 'Opportunity'),
             el('th', { scope: 'col', text: 'Token' })
           )),
           tbody
@@ -358,6 +361,33 @@
     );
   }
 
+  // Opportunity is the board's second, independent read of a row: a 0-100 score from growth, maturity,
+  // category economics and TVL scale. It never reprices the row; implied value stays the model's own.
+  // The tier classes below are the five opportunity labels, in the order the scorer emits them.
+  var OPPORTUNITY_TIERS = ['speculative', 'watch', 'moderate', 'strong', 'prime'];
+  function opportunityTier(label) {
+    var tier = String(label || '').toLowerCase();
+    return OPPORTUNITY_TIERS.indexOf(tier) >= 0 ? tier : 'watch';
+  }
+  function renderOpportunity(row) {
+    var score = typeof row.opportunity_score === 'number' && isFinite(row.opportunity_score)
+      ? Math.max(0, Math.min(100, Math.round(row.opportunity_score)))
+      : 0;
+    var label = row.opportunity_label || 'Unscored';
+    var tier = opportunityTier(row.opportunity_label);
+    return el('section', { class: 'detail-section opportunity opportunity-' + tier },
+      el('h3', null,
+        'Opportunity ',
+        el('span', { class: 'opportunity-score', text: String(score) }),
+        el('span', { class: 'opportunity-badge', text: label })
+      ),
+      el('div', { class: 'opportunity-bar', role: 'img', 'aria-label': 'Opportunity score ' + score + ' of 100, tier ' + label },
+        el('i', { style: 'width:' + score + '%' })
+      ),
+      el('p', { class: 'sub', text: 'A composite 0-100 read of seven-day growth, time with no token, category economics and TVL depth. It ranks farm appeal, not implied value: a speculative spike or a brand-new deployment pulls the score down even when the model prices the row high.' })
+    );
+  }
+
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
@@ -387,6 +417,7 @@
       ),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
+    dialog.appendChild(renderOpportunity(row));
     dialog.appendChild(renderRiskFlags(row));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
