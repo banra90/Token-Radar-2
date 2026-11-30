@@ -443,7 +443,7 @@
       el('div', { class: 'opportunity-bar', role: 'img', 'aria-label': 'Opportunity score ' + score + ' of 100, tier ' + label },
         el('i', { style: 'width:' + score + '%' })
       ),
-      el('p', { class: 'sub', text: 'A composite 0-100 read of seven-day growth, time with no token, category economics and TVL depth. It ranks farm appeal, not implied value: a speculative spike or a brand-new deployment pulls the score down even when the model prices the row high.' })
+      el('p', { class: 'sub', text: 'A composite 0-100 read of seven-day growth, time with no token, category economics and TVL depth, docked for a listing years past its window and for a receipt of a live token. It ranks farm appeal, not implied value: a speculative spike or a brand-new deployment pulls the score down even when the model prices the row high, and a three-year-old protocol or a staking receipt pulls it down even when the TVL is large.' })
     );
   }
 

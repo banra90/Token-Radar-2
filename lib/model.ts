@@ -6,16 +6,25 @@
 // snapshot's live-token protocols are kept apart and shown as the market's own values, never mixed into
 // the ranked board.
 //
-// Implied value follows only from the snapshot's own figures:
-//
 //   base       = tvl_usd x BASE_MULTIPLE
 //   growth     = clamp(change_7d, -60, 120) per cent
 //   growthMult = 1 + (growth / 100) x GROWTH_WEIGHT
 //   maturity   = 0.6 + min(age_days, 1095) / 1095 x 0.4   (age_days unknown: 365)
-//   implied    = max(1, round(base x growthMult x maturity))
+//   category   = the category's measured multiple, shrunk by its sample (categoryEvidence)
+//   spike      = 1 until a weekly gain reaches SPIKE_PCT, then down to 0.5
+//   drain      = 1 until a weekly loss passes DRAIN_PCT, then down to DRAIN_FLOOR
+//   runway     = on age: 1.15 fresh, 1.0 mid-life, 0.8 past RUNWAY_STALE_DAYS (unknown: 0.9)
+//   derived    = DERIVED_DAMP for a receipt of a live token, else 1 (derivedFactor)
+//   implied    = max(1, round(base x growthMult x maturity x category x spike x drain x runway x derived))
 //
 // The constants are the house model's, stated in the dashboard and changeable in the model sandbox. No
 // protocol name is ever special-cased: the same function scores every row.
+//
+// Why the timing terms: TVL alone ranks size, and a radar's job is to find launches. The model has to
+// say something about timing without inventing data. Age is the only dated figure the snapshot carries,
+// so the terms read age and the week's flow together: a young protocol is in its launch window, a
+// protocol three years with no token has watched several windows pass, a draining week means the size
+// is leaking, and a receipt (a staking token, a bridge) repeats a TVL its parent already earns on.
 
 import { categoryRationale, farmChecklist, riskFlags, tvl7dRatio } from './analysis.ts';
 import type { RiskFlag } from './analysis.ts';
