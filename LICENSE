@@ -2,7 +2,8 @@ SPDX-License-Identifier: MIT
 
 MIT License
 
-Copyright (c) 2026 the make.fun team
+Copyright (c) 2026 the make.fun team (the starter, vendor/makefun-board.ts and the dashboard theme)
+Copyright (c) 2026 the Token Radar contributors (the model, analysis, opportunity and alert modules)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
