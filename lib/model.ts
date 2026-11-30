@@ -75,8 +75,8 @@ export const MODEL: ModelConstants = {
 /** The model's version label: the dashboard names it and the rules quote it. */
 export const MODEL_VERSION = 'radar-2';
 
-/** How many pre-token protocols below the watchlist floor the early radar carries, by TVL. */
-export const EARLY_ROWS = 160;
+/** How many pre-token protocols the early radar carries, by the sampler's tier order. */
+export const EARLY_ROWS = 170;
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -211,6 +211,32 @@ export function isPreToken(p: SnapshotProtocol): boolean {
   return p.mcap_usd === null && p.gecko_id === null && p.symbol === null;
 }
 
+/**
+ * Categories whose entry is a product of a protocol whose token already trades: an exchange, a
+ * staking receipt, a bridge, a wrapped asset. They are pre-token by the three-field rule, but their
+ * launch is the parent's — their TVL repeats the parent's, and their implied value says little about
+ * a launch the reader can act on. The watchlist keeps them (the floor is never argued with); the
+ * early radar spends its slots on own products instead.
+ */
+export const DERIVED_CATEGORIES: ReadonlySet<string> = new Set([
+  'CEX',
+  'Liquid Staking',
+  'Liquid Restaking',
+  'Restaking',
+  'Restaked BTC',
+  'Staking Pool',
+  'Bridge',
+  'Canonical Bridge',
+  'Anchor BTC',
+  'Decentralized BTC',
+  'Stablecoin Wrapper',
+]);
+
+/** Whether a protocol is a token launch of its own, not a receipt or a venue of a live token. */
+export function isOwnProduct(p: SnapshotProtocol): boolean {
+  return p.category === null || !DERIVED_CATEGORIES.has(p.category);
+}
+
 /** Whether a protocol is one the board may rank: pre-token, not an exchange, not a versioned pool. */
 export function isRankable(p: SnapshotProtocol): boolean {
   return isPreToken(p) && p.category !== 'CEX' && !VERSIONED.test(p.name);
@@ -240,11 +266,14 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const p = index.get(slug);
     if (p !== undefined) chosen.set(slug, p);
   }
-  // The early radar: pre-token protocols below the watchlist floor, by TVL, capped. Never a replacement
-  // for a watchlist row: a chosen protocol stays chosen.
-  const early = snapshot.protocols
-    .filter((p) => !chosen.has(p.slug) && isRankable(p) && p.tvl_usd < snapshot.floor_usd)
-    .sort((a, b) => b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+  // The early radar: pre-token protocols the watchlist does not name, in four tiers, capped. Tier 1 is
+  // the own-product list below the floor, tier 2 an own product above it the house's rule left out (the
+  // list is a floor in both directions: an above-floor own product the rule kept off is a subject like
+  // any other), then the derived receipts, cheapest last. Within a tier the biggest TVL leads. Never a
+  // replacement for a watchlist row: a chosen protocol stays chosen.
+  const early = earlyCandidates(snapshot)
+    .filter((p) => !chosen.has(p.slug))
+    .sort((a, b) => Number(isOwnProduct(b)) - Number(isOwnProduct(a)) || (a.tvl_usd < snapshot.floor_usd ? 0 : 1) - (b.tvl_usd < snapshot.floor_usd ? 0 : 1) || b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
     .slice(0, EARLY_ROWS);
   for (const p of early) chosen.set(p.slug, p);
 
@@ -293,6 +322,12 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     opportunity_score: s.opportunity.score,
     opportunity_label: s.opportunity.label,
   }));
+}
+
+/** Every pre-token protocol the early radar may draw from: rankable, and not a watchlist slug. */
+export function earlyCandidates(snapshot: Snapshot): SnapshotProtocol[] {
+  const watch = new Set(snapshot.watchlist);
+  return snapshot.protocols.filter((p) => !watch.has(p.slug) && isRankable(p));
 }
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
