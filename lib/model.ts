@@ -281,9 +281,10 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const { implied, growthPct, growthMult, maturityMult, age } = impliedValue(p, snapshot.as_of, model);
     const e = econ.get(p.category ?? 'Uncategorized')!;
     const catMult = categoryMultiplier(e, model);
-    const damp = spikeDamp(p.change_7d);
+    const spike = spikeDamp(p.change_7d);
+    const drain = drainDamp(p.change_7d);
     const runway = runwayDamp(age);
-    const implied2 = Math.max(1, Math.round(implied * catMult * damp * runway));
+    const implied2 = Math.max(1, Math.round(implied * catMult * spike * drain * runway));
     const opportunity = opportunityBreakdown({
       category: p.category,
       tvl_usd: p.tvl_usd,
@@ -293,7 +294,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       maturity_multiplier: maturityMult,
       chains: p.chains,
     });
-    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, damp, runway, opportunity };
+    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, spike, drain, runway, opportunity };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => ({
@@ -315,7 +316,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       base_multiple: round4(s.p.tvl_usd > 0 ? s.implied / s.p.tvl_usd : s.catBase),
       growth_pct: s.growthPct,
       growth_multiplier: s.growthMult,
-      maturity_multiplier: round4(s.maturityMult * s.catMult * s.damp * s.runway),
+      maturity_multiplier: round4(s.maturityMult * s.catMult * s.spike * s.drain * s.runway),
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
@@ -395,6 +396,27 @@ export function spikeDamp(rawGrowth: number | null): number {
   if (rawGrowth === null || !Number.isFinite(rawGrowth) || rawGrowth < SPIKE_PCT) return 1;
   const over = rawGrowth - SPIKE_PCT;
   return round4(Math.max(0.5, 1 - over / 200));
+}
+
+/** A seven-day fall at or past this many per cent reads as capital leaving, not a quiet week. */
+export const DRAIN_PCT = 5;
+
+/** The drain damp at the deepest: a row that lost this much in a week keeps only this much of its value. */
+export const DRAIN_FLOOR = 0.5;
+
+/** How many points of fall a row takes to reach DRAIN_FLOOR from the DRAIN_PCT line. */
+export const DRAIN_SLOPE = 25;
+
+/**
+ * The drain damp: a weekly loss past DRAIN_PCT shaves the implied value, down to DRAIN_FLOOR by
+ * DRAIN_SLOPE points of fall. The model only ever priced the upside of a week — a spike was damped
+ * but a drain was not — so a protocol whose TVL was walking out the door still ranked on its last
+ * recorded size. A quiet week is untouched, and the two damp terms never both fire on one row.
+ */
+export function drainDamp(rawGrowth: number | null): number {
+  if (rawGrowth === null || !Number.isFinite(rawGrowth) || rawGrowth > -DRAIN_PCT) return 1;
+  const under = -rawGrowth - DRAIN_PCT;
+  return round4(Math.max(DRAIN_FLOOR, 1 - under / DRAIN_SLOPE));
 }
 
 /** A protocol this many days past its listing sits in the window a launch is likeliest. */

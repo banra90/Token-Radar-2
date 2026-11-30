@@ -31,12 +31,21 @@
   // radar-3 adds a launch-runway damp on listing age: a fresh listing is lifted, a protocol years
   // with no token is written down. The constants below are the model's own (lib/model.ts).
   var SPIKE_PCT = 61;
+  var DRAIN_PCT = 5;
+  var DRAIN_FLOOR = 0.5;
+  var DRAIN_SLOPE = 25;
   var RUNWAY_OPEN_DAYS = 90;
   var RUNWAY_STALE_DAYS = 730;
   function spikeDamp(change) {
     if (change === null || change === undefined || !isFinite(change) || change < SPIKE_PCT) return 1;
     var over = change - SPIKE_PCT;
     var d = Math.max(0.5, 1 - over / 200);
+    return Math.round(d * 1e4) / 1e4;
+  }
+  function drainDamp(change) {
+    if (change === null || change === undefined || !isFinite(change) || change > -DRAIN_PCT) return 1;
+    var under = -change - DRAIN_PCT;
+    var d = Math.max(DRAIN_FLOOR, 1 - under / DRAIN_SLOPE);
     return Math.round(d * 1e4) / 1e4;
   }
   function runwayDamp(age) {
@@ -61,7 +70,7 @@
     var age = row.age_days === null || row.age_days === undefined ? model.unknown_age_days : row.age_days;
     var maturity = model.maturity_floor + (Math.min(Math.max(age, 0), model.maturity_days) / model.maturity_days) * model.maturity_range;
     var raw = Math.max(1, Math.round(row.tvl_usd * model.base_multiple * growthMult * maturity));
-    return Math.max(1, Math.round(raw * catMultiplierOf(row) * spikeDamp(row.change_7d) * runwayDamp(row.age_days)));
+    return Math.max(1, Math.round(raw * catMultiplierOf(row) * spikeDamp(row.change_7d) * drainDamp(row.change_7d) * runwayDamp(row.age_days)));
   }
 
   function el(tag, attrs) {
@@ -336,9 +345,9 @@
       el('h2', { text: 'How implied value is computed' }),
       el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked. The base multiple is measured, not chosen: for each category, the median market-cap-to-TVL ratio of its protocols whose token already trades is what the market pays for a dollar of TVL there, blended 70/30 with the global multiple, capped to a 0.5x-2.5x band. A seven-day gain at or past ' + SPIKE_PCT + ' per cent is damped as a speculative spike, so a wash-TVL week cannot buy rank 1.' }),
       el('div', { class: 'formula' },
-        'implied = round( tvl_usd x ' + m.base_multiple + ' x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') x category_multiple x spike_damp )'
+        'implied = round( tvl_usd x ' + m.base_multiple + ' x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') x category_multiple x spike_damp x drain_damp x runway_damp )'
       ),
-      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The launch runway reads that age on its own: a launch is likeliest in a protocol\'s first months, so a listing under ' + RUNWAY_OPEN_DAYS + ' days is lifted to x1.15 and one that has run ' + RUNWAY_STALE_DAYS + ' days with no token — several windows passed unused — is written down to x0.8. The early radar takes own-product launches first and the live-token protocols are set aside with their market caps shown.' })
+      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Both sides of the week are read, not only the upside: the launch runway damps a gain that is a spike and a fall that is a drain. A launch is likeliest in a protocol\'s first months, so a listing under ' + RUNWAY_OPEN_DAYS + ' days is lifted to x1.15 and one that has run ' + RUNWAY_STALE_DAYS + ' days with no token — several windows passed unused — is written down to x0.8. A week that lost ' + DRAIN_PCT + '% or more is priced as capital leaving and shaved to a floor of x' + DRAIN_FLOOR + ' by a 25% fall. The early radar takes own-product launches first and the live-token protocols are set aside with their market caps shown.' })
     );
   }
 
@@ -450,6 +459,7 @@
         el('div', null, el('span', { text: 'Growth multiplier' }), el('b', { class: 'num', text: String(row.growth_multiplier) })),
         el('div', null, el('span', { text: 'Category multiplier (' + (row.category || 'Uncategorized') + ')' }), el('b', { class: 'num', text: String(catMultiplierOf(row)) })),
         el('div', null, el('span', { text: 'Spike damp' }), el('b', { class: 'num', text: String(spikeDamp(row.change_7d)) })),
+        el('div', null, el('span', { text: 'Drain damp' }), el('b', { class: 'num', text: String(drainDamp(row.change_7d)) })),
         el('div', null, el('span', { text: 'Launch runway' }), el('b', { class: 'num', text: String(runwayDamp(row.age_days)) })),
         el('div', null, el('span', { text: 'Maturity multiplier' }), el('b', { class: 'num', text: String(row.maturity_multiplier) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
