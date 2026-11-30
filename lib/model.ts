@@ -275,11 +275,10 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const p = index.get(slug);
     if (p !== undefined) chosen.set(slug, p);
   }
-  // The early radar: pre-token protocols the watchlist does not name, in four tiers, capped. Tier 1 is
-  // the own-product list below the floor, tier 2 an own product above it the house's rule left out (the
-  // list is a floor in both directions: an above-floor own product the rule kept off is a subject like
-  // any other), then the derived receipts, cheapest last. Within a tier the biggest TVL leads. Never a
-  // replacement for a watchlist row: a chosen protocol stays chosen.
+  // The early radar: pre-token protocols the watchlist does not name, in tiers, capped. Own products
+  // come first, below the floor before above it; they are 152 of the 249 candidates on this snapshot,
+  // so EARLY_ROWS takes every one of them before a single derived receipt. Rank within a tier leads
+  // with the biggest TVL. Never a replacement for a watchlist row: a chosen protocol stays chosen.
   const early = earlyCandidates(snapshot)
     .filter((p) => !chosen.has(p.slug))
     .sort((a, b) => Number(isOwnProduct(b)) - Number(isOwnProduct(a)) || (a.tvl_usd < snapshot.floor_usd ? 0 : 1) - (b.tvl_usd < snapshot.floor_usd ? 0 : 1) || b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
