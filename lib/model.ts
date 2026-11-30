@@ -280,11 +280,12 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
   const scored = [...chosen.values()].map((p) => {
     const { implied, growthPct, growthMult, maturityMult, age } = impliedValue(p, snapshot.as_of, model);
     const e = econ.get(p.category ?? 'Uncategorized')!;
-    const catMult = categoryMultiplier(e, model);
+    const catMult = categoryEvidence(e, model);
     const spike = spikeDamp(p.change_7d);
     const drain = drainDamp(p.change_7d);
     const runway = runwayDamp(age);
-    const implied2 = Math.max(1, Math.round(implied * catMult * spike * drain * runway));
+    const derived = derivedFactor(p);
+    const implied2 = Math.max(1, Math.round(implied * catMult * spike * drain * runway * derived));
     const opportunity = opportunityBreakdown({
       category: p.category,
       tvl_usd: p.tvl_usd,
@@ -294,7 +295,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       maturity_multiplier: maturityMult,
       chains: p.chains,
     });
-    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, spike, drain, runway, opportunity };
+    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, spike, drain, runway, derived, opportunity };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => ({
@@ -316,7 +317,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       base_multiple: round4(s.p.tvl_usd > 0 ? s.implied / s.p.tvl_usd : s.catBase),
       growth_pct: s.growthPct,
       growth_multiplier: s.growthMult,
-      maturity_multiplier: round4(s.maturityMult * s.catMult * s.spike * s.drain * s.runway),
+      maturity_multiplier: round4(s.maturityMult * s.catMult * s.spike * s.drain * s.runway * s.derived),
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
@@ -388,6 +389,24 @@ export function categoryMultiplier(econ: CategoryEcon, model: ModelConstants): n
   return round4(Math.min(Math.max(rel, 0.5), 2.5));
 }
 
+/** The count of measured ratios a category needs before its median is trusted in full. */
+export const CATEGORY_FULL_SAMPLE = 4;
+
+/**
+ * The evidence-weighted category multiplier: the same ratio as categoryMultiplier, raised to the
+ * share of a full sample the category actually has. Most of the snapshot's 144 token-trading rows
+ * sit in a handful of categories; a category's median often rests on one or two small protocols, and
+ * one of those can lift every pre-token row in the category at once. A ratio backed by one protocol
+ * is taken as a suggestion and moves the row a fraction of the way; over CATEGORY_FULL_SAMPLE or more
+ * it applies in full, leaving a well-sampled category exactly where it was.
+ */
+export function categoryEvidence(econ: CategoryEcon, model: ModelConstants): number {
+  const rel = econ.base_multiple / model.base_multiple;
+  if (!Number.isFinite(rel) || rel <= 0) return 1;
+  const trust = Math.min(1, econ.tokened / CATEGORY_FULL_SAMPLE);
+  return round4(Math.min(Math.max(rel ** trust, 0.5), 2.5));
+}
+
 /** A seven-day gain at or past this per cent reads as a speculative spike, not durable TVL. */
 export const SPIKE_PCT = 61;
 
@@ -439,6 +458,19 @@ export function runwayDamp(ageDays: number | null): number {
   if (ageDays < 365) return 1.0;
   if (ageDays < RUNWAY_STALE_DAYS) return 0.9;
   return 0.8;
+}
+
+/**
+ * The derived damp: a receipt (a staking token, a wrapped asset, a bridge) repeats a TVL its parent
+ * already earns on, so it is priced below an own-product protocol of the same size pair by pair. The
+ * board is about launches a reader can act on; a second receipt of a live token is a thinner claim
+ * than a protocol launching one of its own.
+ */
+export const DERIVED_DAMP = 0.35;
+
+/** The derived factor a row gets: DERIVED_DAMP for a receipt or venue of a live token, else 1. */
+export function derivedFactor(protocol: SnapshotProtocol): number {
+  return isOwnProduct(protocol) ? 1 : DERIVED_DAMP;
 }
 
 /** A step as one string: its action, then its cost and time, within the gate's 20..600 characters. */
@@ -619,7 +651,7 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
   const econ = categoryEconomics(snapshot, model);
   const categories: RadarData['categories'] = {};
   for (const [key, e] of econ) {
-    categories[key] = { base_multiple: e.base_multiple, multiplier: categoryMultiplier(e, model), tokened: e.tokened, pretoken: e.pretoken };
+    categories[key] = { base_multiple: e.base_multiple, multiplier: categoryEvidence(e, model), tokened: e.tokened, pretoken: e.pretoken };
   }
   const radar: RadarData = {
     as_of: snapshot.as_of,

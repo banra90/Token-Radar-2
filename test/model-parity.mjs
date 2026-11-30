@@ -31,10 +31,13 @@ const constants = {
   DRAIN_SLOPE: 25,
   RUNWAY_OPEN_DAYS: 90,
   RUNWAY_STALE_DAYS: 730,
+  DERIVED_DAMP: 0.35,
+  CATEGORY_FULL_SAMPLE: 4,
 };
-const head = Object.entries(constants).map(([k, v]) => `var ${k}=${v};`).join('');
+const head = `${Object.entries(constants).map(([k, v]) => `var ${k}=${v};`).join('')}
+var DERIVED_CATEGORIES=${JSON.stringify(['CEX', 'Liquid Staking', 'Liquid Restaking', 'Restaking', 'Restaked BTC', 'Staking Pool', 'Bridge', 'Canonical Bridge', 'Anchor BTC', 'Decentralized BTC', 'Stablecoin Wrapper'])};`;
 const data = JSON.parse(readFileSync(join(dir, 'data.js'), 'utf8').replace(/^window\.RADAR=/, '').replace(/;\s*$/, ''));
-const body = ['spikeDamp', 'drainDamp', 'runwayDamp', 'catMultiplierOf', 'impliedOf'].map(grab).join('\n');
+const body = ['isOwnProduct', 'spikeDamp', 'drainDamp', 'runwayDamp', 'catMultiplierOf', 'impliedOf'].map(grab).join('\n');
 const model = new Function('DATA', `${head}${body}; return impliedOf;`)(data);
 
 let bad = 0;
