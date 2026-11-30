@@ -26,16 +26,26 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
-  // The model in one function: the page recomputes a row from the snapshot figures and checks the
-  // number board.json carries, so the page's code and the board's data are visibly the same arithmetic.
   // radar-2: the base multiple is measured per category from the snapshot's own tokened protocols
-  // (DATA.categories), and a seven-day gain at or past 60 per cent is damped as a speculative spike.
-  var SPIKE_PCT = 60;
+  // (DATA.categories), and a seven-day gain at or past 61 per cent is damped as a speculative spike.
+  // radar-3 adds a launch-runway damp on listing age: a fresh listing is lifted, a protocol years
+  // with no token is written down. The constants below are the model's own (lib/model.ts).
+  var SPIKE_PCT = 61;
+  var RUNWAY_OPEN_DAYS = 90;
+  var RUNWAY_STALE_DAYS = 730;
   function spikeDamp(change) {
     if (change === null || change === undefined || !isFinite(change) || change < SPIKE_PCT) return 1;
     var over = change - SPIKE_PCT;
     var d = Math.max(0.5, 1 - over / 200);
     return Math.round(d * 1e4) / 1e4;
+  }
+  function runwayDamp(age) {
+    if (age === null || age === undefined || !isFinite(age)) return 0.9;
+    if (age < RUNWAY_OPEN_DAYS) return 1.15;
+    if (age < 180) return 1.1;
+    if (age < 365) return 1;
+    if (age < RUNWAY_STALE_DAYS) return 0.9;
+    return 0.8;
   }
   function catMultiplierOf(row) {
     var key = row.category || 'Uncategorized';
@@ -51,7 +61,7 @@
     var age = row.age_days === null || row.age_days === undefined ? model.unknown_age_days : row.age_days;
     var maturity = model.maturity_floor + (Math.min(Math.max(age, 0), model.maturity_days) / model.maturity_days) * model.maturity_range;
     var raw = Math.max(1, Math.round(row.tvl_usd * model.base_multiple * growthMult * maturity));
-    return Math.max(1, Math.round(raw * catMultiplierOf(row) * spikeDamp(row.change_7d)));
+    return Math.max(1, Math.round(raw * catMultiplierOf(row) * spikeDamp(row.change_7d) * runwayDamp(row.age_days)));
   }
 
   function el(tag, attrs) {
@@ -328,7 +338,7 @@
       el('div', { class: 'formula' },
         'implied = round( tvl_usd x ' + m.base_multiple + ' x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') x category_multiple x spike_damp )'
       ),
-      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The early radar is every pre-token protocol below the watchlist floor, by TVL, and the live-token protocols are set aside with their market caps shown.' })
+      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The launch runway reads that age on its own: a launch is likeliest in a protocol\'s first months, so a listing under ' + RUNWAY_OPEN_DAYS + ' days is lifted to x1.15 and one that has run ' + RUNWAY_STALE_DAYS + ' days with no token — several windows passed unused — is written down to x0.8. The early radar takes own-product launches first and the live-token protocols are set aside with their market caps shown.' })
     );
   }
 
@@ -440,6 +450,7 @@
         el('div', null, el('span', { text: 'Growth multiplier' }), el('b', { class: 'num', text: String(row.growth_multiplier) })),
         el('div', null, el('span', { text: 'Category multiplier (' + (row.category || 'Uncategorized') + ')' }), el('b', { class: 'num', text: String(catMultiplierOf(row)) })),
         el('div', null, el('span', { text: 'Spike damp' }), el('b', { class: 'num', text: String(spikeDamp(row.change_7d)) })),
+        el('div', null, el('span', { text: 'Launch runway' }), el('b', { class: 'num', text: String(runwayDamp(row.age_days)) })),
         el('div', null, el('span', { text: 'Maturity multiplier' }), el('b', { class: 'num', text: String(row.maturity_multiplier) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),

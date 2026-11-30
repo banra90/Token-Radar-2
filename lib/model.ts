@@ -73,7 +73,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** How many pre-token protocols the early radar carries, by the sampler's tier order. */
 export const EARLY_ROWS = 170;
@@ -282,7 +282,8 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const e = econ.get(p.category ?? 'Uncategorized')!;
     const catMult = categoryMultiplier(e, model);
     const damp = spikeDamp(p.change_7d);
-    const implied2 = Math.max(1, Math.round(implied * catMult * damp));
+    const runway = runwayDamp(age);
+    const implied2 = Math.max(1, Math.round(implied * catMult * damp * runway));
     const opportunity = opportunityBreakdown({
       category: p.category,
       tvl_usd: p.tvl_usd,
@@ -292,7 +293,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       maturity_multiplier: maturityMult,
       chains: p.chains,
     });
-    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, damp, opportunity };
+    return { p, implied: implied2, growthPct, growthMult, maturityMult, age, catMult, catBase: e.base_multiple, damp, runway, opportunity };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => ({
@@ -314,7 +315,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       base_multiple: round4(s.p.tvl_usd > 0 ? s.implied / s.p.tvl_usd : s.catBase),
       growth_pct: s.growthPct,
       growth_multiplier: s.growthMult,
-      maturity_multiplier: round4(s.maturityMult * s.catMult * s.damp),
+      maturity_multiplier: round4(s.maturityMult * s.catMult * s.damp * s.runway),
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
@@ -387,8 +388,6 @@ export function categoryMultiplier(econ: CategoryEcon, model: ModelConstants): n
 }
 
 /** A seven-day gain at or past this per cent reads as a speculative spike, not durable TVL. */
-// tighter spike threshold for safer ranking
-// final tune
 export const SPIKE_PCT = 61;
 
 /** The spike damp: a three-figure gain is cut in half again, so a wash-TVL week cannot buy rank 1. */
@@ -396,6 +395,28 @@ export function spikeDamp(rawGrowth: number | null): number {
   if (rawGrowth === null || !Number.isFinite(rawGrowth) || rawGrowth < SPIKE_PCT) return 1;
   const over = rawGrowth - SPIKE_PCT;
   return round4(Math.max(0.5, 1 - over / 200));
+}
+
+/** A protocol this many days past its listing sits in the window a launch is likeliest. */
+export const RUNWAY_OPEN_DAYS = 90;
+
+/** A protocol this many days past its listing has watched several launch windows pass unused. */
+export const RUNWAY_STALE_DAYS = 730;
+
+/**
+ * The runway damp, on the row's listing age alone: a launch is likeliest in the first months of a
+ * protocol's life and less likely each year a token does not come. A fresh listing is lifted, a
+ * two-year-old protocol is written down, and a three-year-old one is written down further, which is
+ * what keeps a fine-but-idle protocol from outranking a live launch candidate on TVL alone. An
+ * unrecorded age sits just under the flat line: nobody has told the radar where the runway starts.
+ */
+export function runwayDamp(ageDays: number | null): number {
+  if (ageDays === null || !Number.isFinite(ageDays)) return 0.9;
+  if (ageDays < RUNWAY_OPEN_DAYS) return 1.15;
+  if (ageDays < 180) return 1.1;
+  if (ageDays < 365) return 1.0;
+  if (ageDays < RUNWAY_STALE_DAYS) return 0.9;
+  return 0.8;
 }
 
 /** A step as one string: its action, then its cost and time, within the gate's 20..600 characters. */

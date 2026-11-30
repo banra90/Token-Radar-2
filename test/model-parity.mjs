@@ -26,18 +26,12 @@ function grab(name) {
 
 const constants = {
   SPIKE_PCT: 61,
-  DRAIN_PCT: 5,
-  DRAIN_FLOOR: 0.5,
-  DRAIN_SLOPE: 25,
   RUNWAY_OPEN_DAYS: 90,
   RUNWAY_STALE_DAYS: 730,
-  DERIVED_DAMP: 0.35,
-  CATEGORY_FULL_SAMPLE: 4,
 };
-const head = `${Object.entries(constants).map(([k, v]) => `var ${k}=${v};`).join('')}
-var DERIVED_CATEGORIES=${JSON.stringify(['CEX', 'Liquid Staking', 'Liquid Restaking', 'Restaking', 'Restaked BTC', 'Staking Pool', 'Bridge', 'Canonical Bridge', 'Anchor BTC', 'Decentralized BTC', 'Stablecoin Wrapper'])};`;
+const head = Object.entries(constants).map(([k, v]) => `var ${k}=${v};`).join('');
 const data = JSON.parse(readFileSync(join(dir, 'data.js'), 'utf8').replace(/^window\.RADAR=/, '').replace(/;\s*$/, ''));
-const body = ['isOwnProduct', 'spikeDamp', 'drainDamp', 'runwayDamp', 'catMultiplierOf', 'impliedOf'].map(grab).join('\n');
+const body = ['spikeDamp', 'runwayDamp', 'catMultiplierOf', 'impliedOf'].map(grab).join('\n');
 const model = new Function('DATA', `${head}${body}; return impliedOf;`)(data);
 
 let bad = 0;
